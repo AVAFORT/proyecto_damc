@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS ubicaciones (id SERIAL PRIMARY KEY, nombre TEXT UNIQU
 
 CREATE TABLE IF NOT EXISTS bienes (
   id SERIAL PRIMARY KEY,
-  no_inventario VARCHAR(30) UNIQUE NOT NULL,
+  no_inventario VARCHAR(30) NOT NULL,
   pieza_num SMALLINT NOT NULL,            -- 1/1 = bien separado, 1/3 = parte de un conjunto
   pieza_total SMALLINT NOT NULL,
   folio_resguardo INTEGER NOT NULL,
@@ -35,7 +35,8 @@ CREATE TABLE IF NOT EXISTS bienes (
   creado_en TIMESTAMPTZ NOT NULL DEFAULT now(),
   actualizado_en TIMESTAMPTZ NOT NULL DEFAULT now(),
   CONSTRAINT bienes_pieza_total_check CHECK (pieza_total >= 1),
-  CONSTRAINT bienes_pieza_num_check CHECK (pieza_num BETWEEN 1 AND pieza_total)
+  CONSTRAINT bienes_pieza_num_check CHECK (pieza_num BETWEEN 1 AND pieza_total),
+  CONSTRAINT bienes_no_inventario_pieza_key UNIQUE (no_inventario, pieza_num)
 );
 CREATE INDEX IF NOT EXISTS idx_bienes_depto ON bienes(departamento_id);
 CREATE INDEX IF NOT EXISTS idx_bienes_folio ON bienes(folio_resguardo);
