@@ -26,7 +26,7 @@ const app = express();
 app.use(express.json());
 app.use('/uploads', express.static(up));
 
-const CAMPOS = ['no_inventario', 'pieza_num', 'pieza_total', 'bien', 'marca_modelo_serie', 'caracteristicas', 'subfondo', 'costo', 'departamento_id', 'ubicacion_id', 'responsable'];
+const CAMPOS = ['no_inventario', 'pieza_num', 'pieza_total', 'folio_resguardo', 'ures', 'bien', 'marca_modelo_serie', 'caracteristicas', 'departamento_id', 'ubicacion_id', 'responsable'];
 const SEL = `SELECT b.*, d.nombre departamento, u.nombre ubicacion FROM bienes b
   JOIN departamentos d ON d.id=b.departamento_id JOIN ubicaciones u ON u.id=b.ubicacion_id`;
 
@@ -37,7 +37,7 @@ const auth = (req, res, next) => {
 const soloAdmin = (req, res, next) => (req.user.rol === 'admin' ? next() : res.status(403).json({ error: 'Solo el administrador puede hacer esto' }));
 const wrap = (f) => (req, res) => f(req, res).catch((e) => {
   console.error(e);
-  const msg = { 23505: 'Ya existe un registro con ese dato', 23514: 'Pieza inválida: usa de 1/1 hasta 3/3' }[e.code] || e.message;
+  const msg = { 23505: 'Ya existe un registro con ese dato', 23514: 'Pieza inválida: el número de pieza debe estar entre 1 y el total de piezas (mínimo 1)' }[e.code] || e.message;
   res.status(500).json({ error: msg });
 });
 const log = (u, b, accion, detalle) => pool.query('INSERT INTO bitacora(usuario_id,bien_id,accion,detalle) VALUES($1,$2,$3,$4)', [u, b, accion, detalle]);
@@ -67,6 +67,12 @@ app.get('/api/catalogos', auth, wrap(async (req, res) => {
   const d = await pool.query('SELECT d.id, d.nombre, a.nombre area FROM departamentos d JOIN areas a ON a.id=d.area_id ORDER BY 2');
   const u = await pool.query('SELECT id, nombre FROM ubicaciones ORDER BY 2');
   res.json({ departamentos: d.rows, ubicaciones: u.rows });
+}));
+
+// Folios de resguardo y URES ya capturados (para las listas desplegables del formulario)
+app.get('/api/resguardos', auth, wrap(async (req, res) => {
+  const { rows } = await pool.query(`SELECT folio_resguardo AS folio, ures, count(*)::int n FROM bienes GROUP BY 1, 2 ORDER BY n DESC, folio_resguardo DESC`);
+  res.json(rows);
 }));
 
 app.get('/api/panel', auth, wrap(async (req, res) => {
@@ -182,8 +188,8 @@ app.get('/api/levantamientos/:folio/faltantes.xlsx', auth, wrap(async (req, res)
 
 // ---------- Reportes y bitácora ----------
 app.get('/api/reportes/bienes.xlsx', auth, wrap(async (req, res) => {
-  const { rows } = await pool.query(`SELECT b.no_inventario, b.pieza_num||'/'||b.pieza_total AS pieza, b.bien, b.marca_modelo_serie, b.caracteristicas,
-    b.subfondo, b.costo, d.nombre AS departamento, u.nombre AS ubicacion_fisica, b.responsable, b.status
+  const { rows } = await pool.query(`SELECT b.no_inventario, b.pieza_num||'/'||b.pieza_total AS pieza, b.folio_resguardo, b.ures, b.bien, b.marca_modelo_serie, b.caracteristicas,
+    d.nombre AS departamento, u.nombre AS ubicacion_fisica, b.responsable, b.status
     FROM bienes b JOIN departamentos d ON d.id=b.departamento_id JOIN ubicaciones u ON u.id=b.ubicacion_id ORDER BY b.no_inventario`);
   await xlsx(res, 'bienes', rows);
 }));

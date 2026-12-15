@@ -65,20 +65,27 @@ function Panel() {
   );
 }
 
-const VACIO = { no_inventario: '', pieza_num: 1, pieza_total: 1, bien: '', marca_modelo_serie: '', caracteristicas: '', subfondo: '', costo: '', departamento_id: '', ubicacion_id: '', responsable: '' };
+const VACIO = { no_inventario: '', pieza_num: 1, pieza_total: 1, folio_resguardo: '', ures: '', bien: '', marca_modelo_serie: '', caracteristicas: '', departamento_id: '', ubicacion_id: '', responsable: '' };
 
 function Bienes({ cat, admin }) {
   const [q, setQ] = useState(''); const [lista, setLista] = useState([]);
   const [f, setF] = useState(null); const [foto, setFoto] = useState(null); const [err, setErr] = useState('');
   const cargar = () => J('/bienes?q=' + encodeURIComponent(q)).then(setLista);
+  const [res, setRes] = useState([]);
+  const cargarRes = () => J('/resguardos').then(setRes).catch(() => {});
+  useEffect(() => { cargarRes(); }, []);
   useEffect(() => { const t = setTimeout(cargar, 250); return () => clearTimeout(t); }, [q]);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  // Al elegir un folio ya existente se rellena su URES; al elegir una URES, el folio más usado de ella
+  const setFolio = (e) => { const v = e.target.value; const m = res.find((r) => String(r.folio) === v); setF({ ...f, folio_resguardo: v, ures: m && !f.ures ? m.ures : f.ures }); };
+  const setUres = (e) => { const v = e.target.value; const m = res.find((r) => r.ures === v); setF({ ...f, ures: v, folio_resguardo: m && !f.folio_resguardo ? m.folio : f.folio_resguardo }); };
+  const folios = [...new Set(res.map((r) => r.folio))]; const urest = [...new Set(res.map((r) => r.ures))];
   const guardar = async (e) => {
     e.preventDefault(); setErr('');
     const d = new FormData();
     Object.keys(VACIO).forEach((k) => d.append(k, f[k]));
     if (foto) d.append('foto', foto);
-    try { await api(f.id ? '/bienes/' + f.id : '/bienes', { method: f.id ? 'PUT' : 'POST', form: d }); setF(null); setFoto(null); cargar(); }
+    try { await api(f.id ? '/bienes/' + f.id : '/bienes', { method: f.id ? 'PUT' : 'POST', form: d }); setF(null); setFoto(null); cargar(); cargarRes(); }
     catch (x) { setErr(x.message); }
   };
   const status = async (b) => { await J(`/bienes/${b.id}/status`, { method: 'PATCH', body: { status: b.status === 'activo' ? 'baja' : 'activo' } }); cargar(); };
@@ -112,16 +119,16 @@ function Bienes({ cat, admin }) {
             <label>No. de inventario<input required value={f.no_inventario} onChange={set('no_inventario')} /></label>
             <label>Pieza
               <div className="row" style={{ margin: 0 }}>
-                <select value={f.pieza_num} onChange={set('pieza_num')}>{[1, 2, 3].map((n) => <option key={n}>{n}</option>)}</select>
+                <input required type="number" min="1" max={f.pieza_total || undefined} value={f.pieza_num} onChange={set('pieza_num')} />
                 <span>de</span>
-                <select value={f.pieza_total} onChange={set('pieza_total')}>{[1, 2, 3].map((n) => <option key={n}>{n}</option>)}</select>
+                <input required type="number" min="1" value={f.pieza_total} onChange={set('pieza_total')} />
               </div>
             </label>
+            <label>Folio de resguardo<input required type="number" min="1" step="1" list="lista-folios" value={f.folio_resguardo} onChange={setFolio} placeholder="Elige o escribe" /><datalist id="lista-folios">{folios.map((x) => <option key={x} value={x} />)}</datalist></label>
+            <label>URES<input required list="lista-ures" value={f.ures} onChange={setUres} placeholder="Elige o escribe" /><datalist id="lista-ures">{urest.map((x) => <option key={x} value={x} />)}</datalist></label>
             <label className="full">Bien<input required value={f.bien} onChange={set('bien')} /></label>
             <label className="full">Marca / modelo / serie<input required value={f.marca_modelo_serie} onChange={set('marca_modelo_serie')} /></label>
             <label className="full">Características<textarea required rows={2} value={f.caracteristicas} onChange={set('caracteristicas')} /></label>
-            <label>Subfondo<input required value={f.subfondo} onChange={set('subfondo')} /></label>
-            <label>Costo<input required type="number" step="0.01" min="0" value={f.costo} onChange={set('costo')} /></label>
             <label>Departamento
               <select required value={f.departamento_id} onChange={set('departamento_id')}><option value="">Elige…</option>{cat.departamentos.map((d) => <option key={d.id} value={d.id}>{d.nombre}</option>)}</select>
             </label>

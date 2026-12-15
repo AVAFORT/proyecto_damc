@@ -3,3 +3,5 @@ node_modules
 uploads
 backups
 client/dist
+respaldo_*.sql
+certs
