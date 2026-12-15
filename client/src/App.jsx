@@ -20,6 +20,11 @@ async function bajar(u, nombre) {
 }
 const fmt = (d) => new Date(d).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' });
 
+function Logo() {
+  const [ok, setOk] = useState(true);
+  return <div className="logo">{ok ? <img src="/logo.png" alt="UJAT" onError={() => setOk(false)} /> : <span>UJAT</span>}</div>;
+}
+
 function Login({ onOk }) {
   const [u, setU] = useState(''); const [p, setP] = useState(''); const [e, setE] = useState('');
   const go = async (ev) => {
@@ -33,7 +38,7 @@ function Login({ onOk }) {
   return (
     <div className="login">
       <form className="card bisel" onSubmit={go}>
-        <div className="logo">UJAT</div>
+        <Logo />
         <div><h1>Inventario de bienes</h1><p>Jefatura de Cómputo, DAMC</p></div>
         <label>Usuario<input value={u} onChange={(x) => setU(x.target.value)} required autoFocus /></label>
         <label>Contraseña<input type="password" value={p} onChange={(x) => setP(x.target.value)} required /></label>
