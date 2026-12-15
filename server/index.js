@@ -88,7 +88,7 @@ app.get('/api/bienes', auth, wrap(async (req, res) => {
   res.json(rows);
 }));
 app.get('/api/bienes/:no', auth, wrap(async (req, res) => {
-  const { rows: [b] } = await pool.query(`${SEL} WHERE b.no_inventario=$1`, [req.params.no]);
+  const { rows: [b] } = await pool.query(`${SEL} WHERE b.no_inventario=$1 ORDER BY b.pieza_num LIMIT 1`, [req.params.no]);
   b ? res.json(b) : res.status(404).json({ error: `No existe el bien ${req.params.no}` });
 }));
 
@@ -163,17 +163,20 @@ app.patch('/api/levantamientos/:folio/cerrar', auth, wrap(async (req, res) => {
 app.post('/api/levantamientos/:folio/escaneo', auth, upload.single('foto'), wrap(async (req, res) => {
   const { rows: [l] } = await pool.query('SELECT status FROM levantamientos WHERE folio=$1', [req.params.folio]);
   if (!l || l.status !== 'abierto') return res.status(400).json({ error: 'El levantamiento no está abierto' });
-  const { rows: [b] } = await pool.query('SELECT * FROM bienes WHERE no_inventario=$1', [req.body.no_inventario]);
-  if (!b) return res.status(404).json({ error: 'No existe ese bien' });
-  const ub = +req.body.ubicacion_id || b.ubicacion_id;
-  const foto = req.file ? '/uploads/' + req.file.filename : b.foto;
-  if (ub !== b.ubicacion_id || req.file) {
-    await pool.query('UPDATE bienes SET ubicacion_id=$1, foto=$2, actualizado_en=now() WHERE id=$3', [ub, foto, b.id]);
-    await log(req.user.id, b.id, 'cambio de ubicación (escaneo)', { no: b.no_inventario, antes: b.ubicacion_id, despues: ub, folio: +req.params.folio });
+  // Un mismo No. de inventario puede tener varias piezas: se registran todas juntas
+  const { rows: piezas } = await pool.query('SELECT * FROM bienes WHERE no_inventario=$1 ORDER BY pieza_num', [req.body.no_inventario]);
+  if (!piezas.length) return res.status(404).json({ error: 'No existe ese bien' });
+  for (const b of piezas) {
+    const ub = +req.body.ubicacion_id || b.ubicacion_id;
+    const foto = req.file ? '/uploads/' + req.file.filename : b.foto;
+    if (ub !== b.ubicacion_id || req.file) {
+      await pool.query('UPDATE bienes SET ubicacion_id=$1, foto=$2, actualizado_en=now() WHERE id=$3', [ub, foto, b.id]);
+      await log(req.user.id, b.id, 'cambio de ubicación (escaneo)', { no: b.no_inventario, pieza: b.pieza_num, antes: b.ubicacion_id, despues: ub, folio: +req.params.folio });
+    }
+    await pool.query(`INSERT INTO levantamiento_detalle(folio,bien_id,ubicacion_id) VALUES($1,$2,$3)
+      ON CONFLICT (folio,bien_id) DO UPDATE SET ubicacion_id=$3, escaneado_en=now()`, [req.params.folio, b.id, ub]);
   }
-  await pool.query(`INSERT INTO levantamiento_detalle(folio,bien_id,ubicacion_id) VALUES($1,$2,$3)
-    ON CONFLICT (folio,bien_id) DO UPDATE SET ubicacion_id=$3, escaneado_en=now()`, [req.params.folio, b.id, ub]);
-  res.json({ ok: true });
+  res.json({ ok: true, piezas: piezas.length });
 }));
 
 const FALTANTES = `SELECT $1::int AS folio, b.no_inventario, b.pieza_num||'/'||b.pieza_total AS pieza, b.bien, b.responsable,

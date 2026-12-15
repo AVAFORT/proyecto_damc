@@ -19,6 +19,6 @@ const ej = [
 for (const [no, pn, pt, bien, mms, car, ubi] of ej)
   await q(`INSERT INTO bienes(no_inventario,pieza_num,pieza_total,folio_resguardo,ures,bien,marca_modelo_serie,caracteristicas,departamento_id,ubicacion_id,responsable)
     SELECT $1,$2,$3,11305,'41010A-JEFATURA DE COMPUTO DAMC',$4,$5,$6,(SELECT id FROM departamentos LIMIT 1),(SELECT id FROM ubicaciones WHERE nombre=$7),'JUAREZ MAGAÑA EFREN'
-    ON CONFLICT (no_inventario) DO NOTHING`, [no, pn, pt, bien, mms, car, ubi]);
+    ON CONFLICT (no_inventario, pieza_num) DO NOTHING`, [no, pn, pt, bien, mms, car, ubi]);
 console.log('Listo. Usuario: admin');
 await pool.end();
